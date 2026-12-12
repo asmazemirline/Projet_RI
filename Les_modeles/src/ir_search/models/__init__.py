@@ -17,6 +17,7 @@ from typing import Callable, Dict, Protocol, Set
 
 from ..config import JM_LAMBDA
 from ..preprocessing import Tokens
+from .bir import BinaryIndependenceModel
 from .language_model import JelinekMercerLM
 
 
@@ -28,6 +29,10 @@ ModelFactory = Callable[[Dict[int, Tokens], Dict[int, Set[int]]], RetrievalModel
 
 MODEL_FACTORIES: Dict[str, ModelFactory] = {
     "lm_jm": lambda doc_terms, relevance: JelinekMercerLM(doc_terms, lambda_=JM_LAMBDA),
+    "bir_classic": lambda doc_terms, relevance: BinaryIndependenceModel(doc_terms),
+    "bir_classic_rel": lambda doc_terms, relevance: BinaryIndependenceModel(
+        doc_terms, relevance, use_relevance=True
+    ),
 }
 
-__all__ = ["JelinekMercerLM", "MODEL_FACTORIES", "RetrievalModel"]
+__all__ = ["BinaryIndependenceModel", "JelinekMercerLM", "MODEL_FACTORIES", "RetrievalModel"]
