@@ -1,0 +1,33 @@
+"""Modèles de recherche et registre des modèles évaluables.
+
+Pour ajouter un modèle (VSM, LSI, BIR, BM25, ...) :
+
+1. Écrire une classe avec une méthode
+       rank(query_terms, query_id=None) -> [(doc_id, score), ...]
+   triée par score décroissant, couvrant tous les documents.
+2. L'enregistrer dans MODEL_FACTORIES ci-dessous avec une fonction
+       factory(doc_terms, relevance) -> modèle
+   (`relevance` = {qid: {docs pertinents}} de MED.REL, utile aux modèles
+   « avec données de pertinence »).
+
+Il devient alors disponible avec `python main.py evaluate --models <nom>`.
+"""
+
+from typing import Callable, Dict, Protocol, Set
+
+from ..config import JM_LAMBDA
+from ..preprocessing import Tokens
+from .language_model import JelinekMercerLM
+
+
+class RetrievalModel(Protocol):
+    def rank(self, query_terms: Tokens, query_id: int | None = None): ...
+
+
+ModelFactory = Callable[[Dict[int, Tokens], Dict[int, Set[int]]], RetrievalModel]
+
+MODEL_FACTORIES: Dict[str, ModelFactory] = {
+    "lm_jm": lambda doc_terms, relevance: JelinekMercerLM(doc_terms, lambda_=JM_LAMBDA),
+}
+
+__all__ = ["JelinekMercerLM", "MODEL_FACTORIES", "RetrievalModel"]
