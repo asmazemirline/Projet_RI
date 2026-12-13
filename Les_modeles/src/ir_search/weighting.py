@@ -38,9 +38,9 @@ def compute_document_frequency(doc_terms: Dict[int, Tokens]) -> Counter:
 
 
 def compute_idf(document_frequency: Counter, total_docs: int) -> Dict[str, float]:
-    """IDF = log10(N / (df + 1))."""
+    """IDF = log10((N / df )+1)."""
     return {
-        word: math.log10(total_docs / (doc_apparaitre + 1))
+        word: math.log10((total_docs / doc_apparaitre )+1)
         for word, doc_apparaitre in document_frequency.items()
     }
 

@@ -50,7 +50,7 @@ Sorties dans `output/` : `document_term_matrix.csv`, `InvertedIndex_Porter.txt`.
 ## Formules
 
 - TF = freq / max_freq (max du document)
-- IDF = log10(N / (df + 1))
+- IDF = log10((N / df )+1)
 - Poids = TF × IDF
 
 ## Évaluation
