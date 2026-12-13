@@ -1,3 +1,4 @@
+
 """Modèles de recherche et registre des modèles évaluables.
 
 Pour ajouter un modèle (VSM, LSI, BIR, BM25, ...) :
@@ -7,23 +8,22 @@ Pour ajouter un modèle (VSM, LSI, BIR, BM25, ...) :
    triée par score décroissant, couvrant tous les documents.
 2. L'enregistrer dans MODEL_FACTORIES ci-dessous avec une fonction
        factory(doc_terms, relevance) -> modèle
-   (`relevance` = {qid: {docs pertinents}} de MED.REL, utile aux modèles
-   « avec données de pertinence »).
-
-Il devient alors disponible avec `python main.py evaluate --models <nom>`.
+   (`relevance` = {qid: {docs pertinents}} de MED.REL).
 """
 
 from typing import Callable, Dict, Protocol, Set
 
 from ..config import JM_LAMBDA
 from ..preprocessing import Tokens
+
 from .bir import BinaryIndependenceModel
+from .extended_bir import ExtendedBIR
+from .vsm import VectorSpaceModel
 from .dirichlet import DirichletLM
 from .language_model import JelinekMercerLM
-from .vsm import VectorSpaceModel
-
 from .Laplace import LaplaceLM
 from .LSI import LatentSemanticIndexing
+
 
 class RetrievalModel(Protocol):
     def rank(self, query_terms: Tokens, query_id: int | None = None): ...
@@ -39,9 +39,22 @@ MODEL_FACTORIES: Dict[str, ModelFactory] = {
     "bir_classic_rel": lambda doc_terms, relevance: BinaryIndependenceModel(
         doc_terms, relevance, use_relevance=True
     ),
-
+    "bir_extended": lambda doc_terms, relevance: ExtendedBIR(doc_terms),
+    "bir_extended_rel": lambda doc_terms, relevance: ExtendedBIR(
+        doc_terms, relevance, use_relevance=True
+    ),
     "lsi": lambda doc_terms, relevance: LatentSemanticIndexing(doc_terms, k=100),
     "lm_laplace": lambda doc_terms, relevance: LaplaceLM(doc_terms),
 }
 
-__all__ = ["BinaryIndependenceModel", "DirichletLM", "JelinekMercerLM", "VectorSpaceModel", "MODEL_FACTORIES", "RetrievalModel"]
+__all__ = [
+    "BinaryIndependenceModel",
+    "ExtendedBIR",
+    "DirichletLM",
+    "JelinekMercerLM",
+    "VectorSpaceModel",
+    "LatentSemanticIndexing",
+    "LaplaceLM",
+    "MODEL_FACTORIES",
+    "RetrievalModel",
+]
