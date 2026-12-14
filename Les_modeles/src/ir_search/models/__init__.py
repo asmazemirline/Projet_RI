@@ -18,7 +18,9 @@ from typing import Callable, Dict, Protocol, Set
 from ..config import JM_LAMBDA
 from ..preprocessing import Tokens
 from .bir import BinaryIndependenceModel
+from .dirichlet import DirichletLM
 from .language_model import JelinekMercerLM
+from .vsm import VectorSpaceModel
 
 
 class RetrievalModel(Protocol):
@@ -28,11 +30,13 @@ class RetrievalModel(Protocol):
 ModelFactory = Callable[[Dict[int, Tokens], Dict[int, Set[int]]], RetrievalModel]
 
 MODEL_FACTORIES: Dict[str, ModelFactory] = {
+    "vsm": lambda doc_terms, relevance: VectorSpaceModel(doc_terms),
     "lm_jm": lambda doc_terms, relevance: JelinekMercerLM(doc_terms, lambda_=JM_LAMBDA),
+    "lm_dirichlet": lambda doc_terms, relevance: DirichletLM(doc_terms),
     "bir_classic": lambda doc_terms, relevance: BinaryIndependenceModel(doc_terms),
     "bir_classic_rel": lambda doc_terms, relevance: BinaryIndependenceModel(
         doc_terms, relevance, use_relevance=True
     ),
 }
 
-__all__ = ["BinaryIndependenceModel", "JelinekMercerLM", "MODEL_FACTORIES", "RetrievalModel"]
+__all__ = ["BinaryIndependenceModel", "DirichletLM", "JelinekMercerLM", "VectorSpaceModel", "MODEL_FACTORIES", "RetrievalModel"]

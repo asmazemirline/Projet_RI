@@ -1,5 +1,5 @@
 # Projet_RI
-Évaluation de 11 modèles de RI (VSM, LSI, BIR, BM25, modèles de langue) sur MEDLINE avec précision, rappel, F1, MAP, nDCG et courbes P-R. Interface Streamlit pour explorer les requêtes, résultats classés et métriques. Projet M2 SII – USTHB, Recherche d'Information.
+Évaluation de modèles de RI (dont VSM, LSI, BIR, BM25 et modèles de langue) sur MEDLINE avec précision, rappel, F1, MAP, nDCG et courbes P-R. Interface Streamlit pour explorer les requêtes, résultats classés et métriques. Projet M2 SII – USTHB, Recherche d'Information.
 
 
 # Indexation MED – Recherche d'Information
@@ -25,6 +25,7 @@ TF-IDF, matrice document-terme et index inversé.
 │   ├── queries.py           # MED.QRY (requêtes) et MED.REL (jugements)
 │   ├── models/
 │   │   └── language_model.py  # modèle de langue Jelinek-Mercer
+│   ├── ranking_models/        # Learning to Rank : pointwise, pairwise, listwise
 │   ├── evaluation.py        # toutes les métriques
 │   ├── plots.py             # courbes Précision–Rappel
 │   └── pipeline.py          # orchestration des étapes
@@ -58,8 +59,10 @@ Sorties dans `output/` : `document_term_matrix.csv`, `InvertedIndex_Porter.txt`.
 ```bash
 python main.py evaluate                          # tous les modèles enregistrés
 python main.py evaluate --models lm_jm           # un modèle précis
+python main.py evaluate --models vsm lm_dirichlet # VSM et lissage de Dirichlet
 python main.py evaluate --baseline lm_jm         # modèle de référence du gain (%)
 python main.py evaluate --pr-query 5             # courbe P–R d'une autre requête
+python main.py ltr                               # bonus Learning to Rank
 ```
 
 Pour chaque modèle, les requêtes sont classées (même prétraitement que les
@@ -76,6 +79,18 @@ documents) puis évaluées avec les jugements de `MED.REL`.
 | RR | 1 / rang du 1er pertinent (la moyenne est le MRR) |
 | DCG@20, nDCG@20 | gain binaire, `Σ rel_i / log2(i+1)`, nDCG = DCG / DCG idéal |
 | Gain (%) | `(nDCG@20 modèle − nDCG@20 référence) / référence × 100`, requêtes 1 à 10 |
+
+Le modèle `vsm` utilise le cosinus entre vecteurs TF-IDF (pondération TF et IDF
+identique au pipeline). `lm_dirichlet` utilise le modèle de langue avec
+lissage de Dirichlet et calcule automatiquement μ = 0,3 × N_avg, où N_avg est
+la longueur moyenne des documents après prétraitement. Une valeur de μ peut
+être fournie explicitement à `DirichletLM` pour les expérimentations.
+
+La commande `python main.py ltr` compare les modèles de base à trois approches
+Learning to Rank : régression logistique pointwise, RankSVM pairwise et
+LambdaMART listwise. Elle utilise une validation croisée par requêtes ; les
+résultats sont écrits dans `output/ltr/`. Scikit-learn et LightGBM sont requis
+pour cette commande et sont installés par `pip install -r requirements.txt`.
 
 Sorties dans `output/evaluation/` : `summary.csv` (moyennes par modèle),
 `per_query_<modèle>.csv`, `gain.csv`, `interpolated_pr_curve.csv`,

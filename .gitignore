@@ -24,6 +24,6 @@ Thumbs.db
 *.npz
 outputs/
 cache/
-
+documents/
 # Rendu
 *.zip

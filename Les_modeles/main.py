@@ -4,6 +4,7 @@ Exemples :
     python main.py extract     # med.tar.gz -> documents/
     python main.py index       # documents/ -> output/
     python main.py evaluate    # classement + métriques + courbes + gain (%)
+    python main.py ltr         # modèles Learning to Rank (pointwise/pairwise/listwise)
     python main.py all         # extraction + indexation
 """
 
@@ -24,7 +25,7 @@ from ir_search.pipeline import (  # noqa: E402
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Pipeline d'indexation MED")
-    parser.add_argument("step", choices=["extract", "index", "evaluate", "all"])
+    parser.add_argument("step", choices=["extract", "index", "evaluate", "ltr", "all"])
     parser.add_argument(
         "--root", type=Path, default=Paths().root,
         help="dossier racine contenant med.tar.gz / documents / output",
@@ -47,6 +48,10 @@ def main() -> None:
         run_indexing(paths)
     if args.step == "evaluate":
         run_evaluation(paths, args.models, args.baseline, args.pr_query)
+    if args.step == "ltr":
+        from ir_search.ranking_models.experiment import run_ltr
+
+        run_ltr(paths)
 
 
 if __name__ == "__main__":
