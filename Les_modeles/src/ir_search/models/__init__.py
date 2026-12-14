@@ -22,6 +22,8 @@ from .dirichlet import DirichletLM
 from .language_model import JelinekMercerLM
 from .vsm import VectorSpaceModel
 
+from .Laplace import LaplaceLM
+from .LSI import LatentSemanticIndexing
 
 class RetrievalModel(Protocol):
     def rank(self, query_terms: Tokens, query_id: int | None = None): ...
@@ -37,6 +39,9 @@ MODEL_FACTORIES: Dict[str, ModelFactory] = {
     "bir_classic_rel": lambda doc_terms, relevance: BinaryIndependenceModel(
         doc_terms, relevance, use_relevance=True
     ),
+
+    "lsi": lambda doc_terms, relevance: LatentSemanticIndexing(doc_terms, k=100),
+    "lm_laplace": lambda doc_terms, relevance: LaplaceLM(doc_terms),
 }
 
 __all__ = ["BinaryIndependenceModel", "DirichletLM", "JelinekMercerLM", "VectorSpaceModel", "MODEL_FACTORIES", "RetrievalModel"]
