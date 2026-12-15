@@ -1,0 +1,12 @@
+model,mean_nDCG@20_q1-10,gain_vs_vsm_%
+vsm,0.6245,+0.00
+lm_jm,0.6041,-3.26
+lm_dirichlet,0.6059,-2.99
+bir_classic,0.5607,-10.22
+bir_classic_rel,0.7121,+14.03
+bir_extended,0.5911,-5.36
+bir_extended_rel,0.6953,+11.34
+lsi,0.6367,+1.96
+lm_laplace,0.6212,-0.53
+bm25,0.6526,+4.50
+lm_mle,0.0904,-85.53

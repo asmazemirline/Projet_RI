@@ -35,6 +35,7 @@ LABELS = {
     "lm_dirichlet": "Modèle de langue – Dirichlet",
     "lm_laplace": "Modèle de langue – Laplace",
     "bm25": "BM25",
+    "lm_mle": "Modèle de langue – MLE (sans lissage)",
 }
 
 FORMULAS = {
@@ -57,6 +58,12 @@ FORMULAS = {
                      "Lissage de Dirichlet avec μ = 0.3 × longueur moyenne des documents."),
     "lm_laplace": (r"P(w|d)=\frac{tf(w,d)+1}{|d|+|V|}",
                    "Lissage de Laplace (add-one)."),
+    "bm25": (r"\mathrm{RSV}(q,d)=\sum_{t\in q}\log\frac{N-n_t+0.5}{n_t+0.5}\cdot\frac{(k_1+1)\,tf_t}{k_1\left((1-b)+b\frac{dl}{avdl}\right)+tf_t}",
+             "Fréquence du terme saturée par k1 (1.2), normalisation par la longueur du document via b (0.75), "
+             "et IDF probabiliste (chapitre 6, diapo 41)."),
+    "lm_mle": (r"P(w|d)=\frac{tf(w,d)}{|d|}\;,\;\; \mathrm{RSV}(q,d)=\prod_{w\in q} P(w|d)",
+               "Estimation du maximum de vraisemblance, sans lissage : un seul terme absent du document "
+               "donne un score nul."),
 }
 
 METRIC_NAMES = {"AP": "MAP", "iAP": "MAP interpolée", "RR": "MRR"}
