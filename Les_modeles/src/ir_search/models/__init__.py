@@ -15,7 +15,8 @@ from typing import Callable, Dict, Protocol, Set
 
 from ..config import JM_LAMBDA
 from ..preprocessing import Tokens
-
+from .BM25 import BM25
+from .MLE import MLELanguageModel
 from .bir import BinaryIndependenceModel
 from .extended_bir import ExtendedBIR
 from .vsm import VectorSpaceModel
@@ -45,6 +46,8 @@ MODEL_FACTORIES: Dict[str, ModelFactory] = {
     ),
     "lsi": lambda doc_terms, relevance: LatentSemanticIndexing(doc_terms, k=100),
     "lm_laplace": lambda doc_terms, relevance: LaplaceLM(doc_terms),
+    "bm25": lambda doc_terms, relevance: BM25(doc_terms),
+    "lm_mle": lambda doc_terms, relevance: MLELanguageModel(doc_terms),
 }
 
 __all__ = [
@@ -57,4 +60,6 @@ __all__ = [
     "LaplaceLM",
     "MODEL_FACTORIES",
     "RetrievalModel",
+    "BM25",
+    "MLELanguageModel",
 ]
