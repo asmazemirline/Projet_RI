@@ -36,6 +36,9 @@ LABELS = {
     "lm_laplace": "Modèle de langue – Laplace",
     "bm25": "BM25",
     "lm_mle": "Modèle de langue – MLE (sans lissage)",
+    "ltr_pointwise": "LTR – Pointwise (régression logistique)",
+    "ltr_pairwise": "LTR – Pairwise (RankSVM)",
+    "ltr_listwise": "LTR – Listwise (LambdaMART)",
 }
 
 FORMULAS = {
@@ -167,8 +170,8 @@ with st.sidebar:
     top_k = st.slider("Nombre de résultats", 5, 50, 10, step=5)
     st.caption("Les modèles « + pertinence » utilisent MED.REL : ils ne sont actifs que pour une requête MED.")
 
-tab_search, tab_compare, tab_curves, tab_models = st.tabs(
-    ["Recherche", "Comparaison", "Courbes P–R", "Modèles"]
+tab_search, tab_compare, tab_curves, tab_models, tab_ltr = st.tabs(
+    ["Recherche", "Comparaison", "Courbes P–R", "Modèles", "Learning to Rank"]
 )
 
 # ==================================================================================
@@ -295,6 +298,65 @@ with tab_curves:
         per_query = read_csv(paths.per_query_file(model_for_table))
         if per_query is not None:
             st.dataframe(per_query, hide_index=True, use_container_width=True, height=320)
+
+# ==================================================================================
+# Learning to Rank (bonus)
+# ==================================================================================
+with tab_ltr:
+    ltr_dir = paths.output_dir / "ltr"
+    ltr_summary = read_csv(ltr_dir / "summary_ltr.csv")
+    st.markdown("##### Résultats Learning to Rank")
+    st.caption(
+        "Pointwise (régression logistique), Pairwise (RankSVM) et Listwise (LambdaMART), "
+        "évalués par validation croisée séparant les requêtes."
+    )
+
+    if ltr_summary is None:
+        st.info("Les résultats LTR n'existent pas encore.")
+        if st.button("Lancer l'évaluation Learning to Rank", type="primary"):
+            with st.spinner("Entraînement et validation croisée des modèles LTR…"):
+                from ir_search.ranking_models.experiment import run_ltr
+
+                run_ltr(paths)
+            st.rerun()
+    else:
+        # The LTR summary also contains its baseline feature models. Keep only
+        # the three learned rankers here to avoid duplicate baseline rows.
+        learned = ltr_summary[ltr_summary["model"].str.startswith("ltr_")]
+        base_summary = read_csv(paths.summary_file)
+        if base_summary is not None:
+            comparison = pd.concat([base_summary, learned], ignore_index=True)
+            shown = comparison.set_index("model").rename(columns=METRIC_NAMES).rename(index=label)
+            st.markdown("##### Comparaison avec les modèles de recherche")
+            st.dataframe(
+                shown.style.format("{:.4f}").highlight_max(axis=0, color="#fbcfe8"),
+                use_container_width=True,
+            )
+            metric = st.selectbox(
+                "Métrique à comparer", list(shown.columns),
+                index=list(shown.columns).index("MAP"), key="ltr_metric",
+            )
+            st.bar_chart(shown[metric].sort_values(ascending=False))
+        else:
+            st.dataframe(
+                learned.set_index("model").rename(columns=METRIC_NAMES).rename(index=label)
+                .style.format("{:.4f}"),
+                use_container_width=True,
+            )
+
+        ltr_curve = ltr_dir / "pr_curve_ltr.png"
+        if ltr_curve.exists():
+            st.markdown("##### Courbe Précision–Rappel interpolée")
+            st.image(str(ltr_curve), caption="Modèles de référence et modèles Learning to Rank")
+
+        st.markdown("##### Métriques par requête")
+        ltr_model = st.selectbox(
+            "Modèle Learning to Rank", list(learned["model"]),
+            format_func=label, key="ltr_per_query_model",
+        )
+        per_query_ltr = read_csv(ltr_dir / f"per_query_{ltr_model}.csv")
+        if per_query_ltr is not None:
+            st.dataframe(per_query_ltr, hide_index=True, use_container_width=True, height=320)
 
 # ==================================================================================
 # Modèles
