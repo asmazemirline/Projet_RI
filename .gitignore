@@ -22,7 +22,7 @@ Thumbs.db
 *.pkl
 *.npy
 *.npz
-outputs/
+output/
 cache/
 documents/
 # Rendu
