@@ -9,6 +9,7 @@ import os
 import sys
 from pathlib import Path
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -170,8 +171,8 @@ with st.sidebar:
     top_k = st.slider("Nombre de résultats", 5, 50, 10, step=5)
     st.caption("Les modèles « + pertinence » utilisent MED.REL : ils ne sont actifs que pour une requête MED.")
 
-tab_search, tab_compare, tab_curves, tab_models, tab_ltr = st.tabs(
-    ["Recherche", "Comparaison", "Courbes P–R", "Modèles", "Learning to Rank"]
+tab_search, tab_compare, tab_curves, tab_models, tab_ltr, tab_graphs = st.tabs(
+    ["Recherche", "Comparaison", "Courbes P–R", "Modèles", "Learning to Rank", "Graphiques"]
 )
 
 # ==================================================================================
@@ -373,3 +374,148 @@ with tab_models:
                 st.write("Pas de description pour ce modèle.")
             if summary is not None and name in summary.index:
                 st.caption(f"MAP = {summary.loc[name, 'AP']:.4f} · nDCG@20 = {summary.loc[name, 'nDCG@20']:.4f}")
+
+# ==================================================================================
+# Graphiques (à coller tout à la fin de plateforme/app.py)
+# ==================================================================================
+with tab_graphs:
+    PALETTE = ["#ec4899", "#7c3aed", "#0ea5e9", "#10b981", "#f59e0b",
+               "#ef4444", "#6366f1", "#14b8a6", "#a16207", "#64748b", "#be185d", "#0369a1"]
+
+    def color_scale(model_labels):
+        return alt.Scale(domain=list(model_labels), range=PALETTE[: len(model_labels)])
+
+    sm = read_csv(paths.summary_file)
+    if sm is None:
+        st.info("Lance d'abord l'évaluation dans l'onglet Comparaison.")
+    else:
+        sm = sm.set_index("model")
+        names = [label(m) for m in sm.index]
+        scale = color_scale(names)
+
+        # Résultats par requête de tous les modèles évalués (pour les graphiques 3 à 5)
+        frames = []
+        for m in sm.index:
+            pq = read_csv(paths.per_query_file(m))
+            if pq is None or "AP" not in pq.columns:
+                continue
+            pq = pq[pq["query"].astype(str) != "MEAN"]
+            frames.append(pd.DataFrame({
+                "Requête": pq["query"].astype(int),
+                "Modèle": label(m),
+                "AP": pq["AP"].astype(float),
+            }))
+        all_pq = pd.concat(frames, ignore_index=True) if frames else None
+
+        # 1. Barres groupées -----------------------------------------------------
+        st.markdown("##### 1. Plusieurs métriques côte à côte")
+        wanted = [c for c in ["AP", "P@10", "R@20", "nDCG@20", "RR"] if c in sm.columns]
+        chosen_metrics = st.multiselect(
+            "Métriques", wanted, default=wanted,
+            format_func=lambda c: METRIC_NAMES.get(c, c), key="g_metrics",
+        )
+        if chosen_metrics:
+            long = (sm[chosen_metrics].rename(columns=METRIC_NAMES).rename(index=label)
+                    .reset_index().melt("model", var_name="Métrique", value_name="Valeur"))
+            st.altair_chart(
+                alt.Chart(long).mark_bar().encode(
+                    x=alt.X("Métrique:N", title=None),
+                    xOffset="model:N",
+                    y=alt.Y("Valeur:Q", scale=alt.Scale(domain=[0, 1])),
+                    color=alt.Color("model:N", scale=scale, title="Modèle"),
+                    tooltip=["model", "Métrique", alt.Tooltip("Valeur:Q", format=".4f")],
+                ).properties(height=360),
+                use_container_width=True,
+            )
+
+        # 2. Précision ou rappel selon k -----------------------------------------
+        st.markdown("##### 2. Précision ou rappel selon le nombre de documents lus (k)")
+        pref = st.radio("Mesure", ["P", "R"], horizontal=True, key="g_pref",
+                        format_func=lambda p: "Précision@k" if p == "P" else "Rappel@k")
+        ks = sorted({int(c.split("@")[1]) for c in sm.columns if c.startswith(f"{pref}@")})
+        if ks:
+            at_k = pd.DataFrame([
+                {"model": label(m), "k": k, "Valeur": sm.loc[m, f"{pref}@{k}"]}
+                for m in sm.index for k in ks
+            ])
+            st.altair_chart(
+                alt.Chart(at_k).mark_line(point=True, strokeWidth=2.5).encode(
+                    x=alt.X("k:O", title="k"),
+                    y=alt.Y("Valeur:Q", title="Précision" if pref == "P" else "Rappel"),
+                    color=alt.Color("model:N", scale=scale, title="Modèle"),
+                    tooltip=["model", "k", alt.Tooltip("Valeur:Q", format=".4f")],
+                ).properties(height=340),
+                use_container_width=True,
+            )
+            st.caption("La précision baisse quand k augmente, le rappel monte : c'est le même compromis que sur la courbe P–R.")
+
+        if all_pq is not None:
+            # 3. Carte de chaleur ------------------------------------------------
+            st.markdown("##### 3. AP de chaque modèle sur chaque requête")
+            st.altair_chart(
+                alt.Chart(all_pq).mark_rect().encode(
+                    x=alt.X("Modèle:N", axis=alt.Axis(labelAngle=-40)),
+                    y=alt.Y("Requête:O"),
+                    color=alt.Color("AP:Q", scale=alt.Scale(scheme="redpurple", domain=[0, 1])),
+                    tooltip=["Modèle", "Requête", alt.Tooltip("AP:Q", format=".3f")],
+                ).properties(height=560),
+                use_container_width=True,
+            )
+            st.caption("Une ligne claire = requête difficile pour tous les modèles ; une colonne foncée = modèle régulier.")
+
+            # 4. Boîtes à moustaches --------------------------------------------
+            st.markdown("##### 4. Régularité des modèles (distribution de l'AP sur les requêtes)")
+            st.altair_chart(
+                alt.Chart(all_pq).mark_boxplot(extent="min-max", size=28).encode(
+                    x=alt.X("Modèle:N", axis=alt.Axis(labelAngle=-40)),
+                    y=alt.Y("AP:Q", scale=alt.Scale(domain=[0, 1])),
+                    color=alt.Color("Modèle:N", scale=scale, legend=None),
+                ).properties(height=360),
+                use_container_width=True,
+            )
+            st.caption("Une boîte haute et étroite = bon et régulier ; une boîte large = résultats très variables selon la requête.")
+
+            # 5. Duel entre deux modèles ----------------------------------------
+            st.markdown("##### 5. Duel : deux modèles requête par requête")
+            available = sorted(all_pq["Modèle"].unique())
+            if len(available) >= 2:
+                c1, c2 = st.columns(2)
+                a = c1.selectbox("Modèle A (axe horizontal)", available, index=0, key="duel_a")
+                b = c2.selectbox("Modèle B (axe vertical)", available, index=1, key="duel_b")
+                if a == b:
+                    st.info("Choisis deux modèles différents.")
+                else:
+                    piv = all_pq.pivot(index="Requête", columns="Modèle", values="AP")
+                    duel = piv[[a, b]].rename(columns={a: "A", b: "B"}).reset_index()
+                    points = alt.Chart(duel).mark_circle(size=90, color="#ec4899", opacity=.85).encode(
+                        x=alt.X("A:Q", title=a, scale=alt.Scale(domain=[0, 1])),
+                        y=alt.Y("B:Q", title=b, scale=alt.Scale(domain=[0, 1])),
+                        tooltip=["Requête", alt.Tooltip("A:Q", format=".3f"), alt.Tooltip("B:Q", format=".3f")],
+                    )
+                    diagonal = alt.Chart(pd.DataFrame({"x": [0, 1], "y": [0, 1]})).mark_line(
+                        strokeDash=[5, 5], color="#9ca3af").encode(x="x:Q", y="y:Q")
+                    st.altair_chart((diagonal + points).properties(height=420), use_container_width=True)
+                    wins_b = int((duel["B"] > duel["A"]).sum())
+                    wins_a = int((duel["A"] > duel["B"]).sum())
+                    st.caption(
+                        f"Au-dessus de la diagonale, B fait mieux : B gagne sur {wins_b} requêtes, "
+                        f"A sur {wins_a}, égalité sur {len(duel) - wins_a - wins_b}."
+                    )
+
+        # 6. Gain ---------------------------------------------------------------
+        gain_df = read_csv(paths.gain_file)
+        if gain_df is not None:
+            gain_col = next((c for c in gain_df.columns if c.startswith("gain_vs")), None)
+            if gain_col:
+                st.markdown("##### 6. Gain de nDCG@20 par rapport au modèle de référence (requêtes 1 à 10)")
+                gain_df = gain_df.assign(Modèle=gain_df["model"].map(label), Gain=gain_df[gain_col].astype(float))
+                st.altair_chart(
+                    alt.Chart(gain_df).mark_bar().encode(
+                        y=alt.Y("Modèle:N", sort="-x", title=None),
+                        x=alt.X("Gain:Q", title="Gain (%)"),
+                        color=alt.condition(alt.datum.Gain >= 0, alt.value("#ec4899"), alt.value("#94a3b8")),
+                        tooltip=["Modèle", alt.Tooltip("Gain:Q", format="+.2f")],
+                    ).properties(height=320),
+                    use_container_width=True,
+                )
+                st.caption("Rose = mieux que la référence, gris = moins bien.")
