@@ -9,6 +9,7 @@ import os
 import sys
 from pathlib import Path
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -71,44 +72,236 @@ FORMULAS = {
 
 METRIC_NAMES = {"AP": "MAP", "iAP": "MAP interpolée", "RR": "MRR"}
 
-# --- style --------------------------------------------------------------------------
+# --- apparence (uniquement visuel : aucun calcul ici) --------------------------------
+PINK, VIOLET, INK, MUTED, LINE = "#db2777", "#7c3aed", "#3b0a2a", "#7a5a6e", "#f3d6e6"
+PALETTE = ["#db2777", "#7c3aed", "#0ea5e9", "#10b981", "#f59e0b", "#ef4444",
+           "#6366f1", "#14b8a6", "#c026d3", "#f97316", "#64748b", "#84cc16",
+           "#0f766e", "#be185d"]
+
+FAMILIES = {
+    "vsm": "Algébrique", "lsi": "Algébrique",
+    "bir_classic": "Probabiliste", "bir_classic_rel": "Probabiliste",
+    "bir_extended": "Probabiliste", "bir_extended_rel": "Probabiliste", "bm25": "Probabiliste",
+    "lm_jm": "Modèle de langue", "lm_dirichlet": "Modèle de langue",
+    "lm_laplace": "Modèle de langue", "lm_mle": "Modèle de langue",
+}
+FAMILY_COLORS = {"Algébrique": "#0ea5e9", "Probabiliste": "#7c3aed",
+                 "Modèle de langue": "#db2777", "Learning to Rank": "#10b981", "Autre": "#64748b"}
+
+
+def family(name: str) -> str:
+    if name.startswith("ltr_"):
+        return "Learning to Rank"
+    return FAMILIES.get(name, "Autre")
+
+
 st.markdown(
-    """
+    f"""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
-html, body, .stApp, [class*="css"] {font-family: 'Poppins', sans-serif;}
-.stApp {background: linear-gradient(160deg, #fff5f9 0%, #fde7f1 45%, #f3e8ff 100%);}
-.stApp, .stApp p, .stApp label, .stApp span, .stApp li, .stMarkdown, h1, h2, h3, h4, h5 {color: #4a1d3d;}
-[data-testid="stSidebar"] {background: linear-gradient(180deg, #ffe4ef 0%, #f5e1ff 100%);}
-[data-testid="stSidebar"] * {color: #4a1d3d;}
-.block-container {padding-top: 2rem; max-width: 1200px;}
-.hero {background: linear-gradient(120deg, #f472b6 0%, #ec4899 45%, #a78bfa 100%);
-       padding: 1.8rem 2.2rem; border-radius: 24px; margin-bottom: 1.4rem;
-       box-shadow: 0 10px 30px rgba(236, 72, 153, .25);}
-.hero h1, .hero p {color: #ffffff !important;}
-.hero h1 {margin: 0; font-size: 2rem; font-weight: 700;}
-.hero p {margin: .3rem 0 0 0; opacity: .95;}
-.stTabs [data-baseweb="tab-list"] {gap: .4rem;}
-.stTabs [data-baseweb="tab"] {background: rgba(255,255,255,.65); border-radius: 999px; padding: .4rem 1.1rem;}
-.stTabs [aria-selected="true"] {background: #ec4899 !important;}
-.stTabs [aria-selected="true"] p {color: #ffffff !important;}
-.stTabs [data-baseweb="tab-highlight"] {display: none;}
-[data-testid="stMetric"] {background: rgba(255,255,255,.8); border-radius: 18px; padding: .9rem 1.2rem;
-       box-shadow: 0 4px 14px rgba(236, 72, 153, .12);}
-.stButton > button {background: #ec4899; color: #fff; border: none; border-radius: 999px; padding: .5rem 1.4rem;}
-.stButton > button:hover {background: #db2777; color: #fff;}
-.doc-card {border: 1px solid #f9c6dd; border-radius: 18px; padding: .95rem 1.2rem; margin-bottom: .8rem;
-           background: rgba(255,255,255,.85); box-shadow: 0 4px 14px rgba(236, 72, 153, .08);}
-.doc-card.rel {border-left: 7px solid #ec4899; background: #fff0f7;}
-.doc-card .head {display: flex; justify-content: space-between; align-items: center; font-weight: 600;}
-.rank {background: #a78bfa; color: #fff; border-radius: 999px; padding: .05rem .7rem; margin-right: .6rem; font-size: .85rem;}
-.badge {background: #ec4899; color: #fff; border-radius: 999px; padding: .08rem .65rem; font-size: .75rem; margin-left: .6rem;}
-.score {font-family: monospace; opacity: .75; font-size: .9rem;}
-.snippet {margin-top: .4rem; font-size: .92rem; opacity: .85;}
+html, body, .stApp, [class*="css"], .stMarkdown, button, input, textarea, select {{font-family: 'Poppins', sans-serif;}}
+
+/* fond et texte */
+.stApp {{background: radial-gradient(1200px 600px at 10% -10%, #ffe4f1 0%, transparent 60%),
+                     radial-gradient(1000px 500px at 110% 0%, #ede4ff 0%, transparent 55%),
+                     #fdf8fb;}}
+.stApp p, .stApp label, .stApp li, h1, h2, h3, h4, h5 {{color: {INK};}}
+.block-container {{padding-top: 1.4rem; padding-bottom: 3rem; max-width: 1280px;}}
+header[data-testid="stHeader"] {{background: transparent;}}
+.stDeployButton, [data-testid="stAppDeployButton"], #MainMenu, footer {{visibility: hidden;}}
+
+/* barre latérale */
+[data-testid="stSidebar"] {{background: linear-gradient(185deg, #fff 0%, #fdf0f7 55%, #f5eeff 100%);
+                            border-right: 1px solid {LINE};}}
+[data-testid="stSidebar"] * {{color: {INK};}}
+.brand {{display: flex; align-items: center; gap: .7rem; margin: .2rem 0 1.2rem 0;}}
+.brand .logo {{width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center;
+               background: linear-gradient(135deg, {PINK}, {VIOLET}); color: #fff !important; font-size: 1.3rem;
+               box-shadow: 0 6px 16px rgba(219, 39, 119, .30);}}
+.brand .t {{font-weight: 700; line-height: 1.1; font-size: 1.02rem;}}
+.brand .s {{font-size: .78rem; color: {MUTED} !important;}}
+.side-title {{font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 600;
+              color: {MUTED} !important; margin: 1.1rem 0 .3rem 0;}}
+.fam-pill {{display: inline-block; padding: .12rem .65rem; border-radius: 999px; font-size: .74rem;
+            font-weight: 600; color: #fff !important;}}
+.side-note {{background: #fff; border: 1px solid {LINE}; border-radius: 14px; padding: .7rem .85rem;
+             font-size: .8rem; line-height: 1.45; color: {MUTED} !important;}}
+
+/* bandeau */
+.hero {{position: relative; overflow: hidden; border-radius: 26px; padding: 1.9rem 2.3rem 1.6rem 2.3rem;
+        margin-bottom: 1.3rem; background: linear-gradient(120deg, #ec4899 0%, #db2777 38%, #8b5cf6 100%);
+        box-shadow: 0 18px 40px rgba(219, 39, 119, .25);}}
+.hero:after {{content: ""; position: absolute; right: -80px; top: -90px; width: 320px; height: 320px;
+              border-radius: 50%; background: rgba(255,255,255,.12);}}
+.hero .kicker {{color: rgba(255,255,255,.85) !important; font-size: .78rem; letter-spacing: .12em;
+                text-transform: uppercase; font-weight: 600; margin: 0;}}
+.hero .title {{color: #fff !important; font-size: 2.05rem; font-weight: 700; margin: .15rem 0 .2rem 0; line-height: 1.2;}}
+.hero .sub {{color: rgba(255,255,255,.92) !important; margin: 0 0 1.1rem 0; font-size: .95rem;}}
+.chips {{display: flex; flex-wrap: wrap; gap: .6rem; position: relative; z-index: 1;}}
+.chip {{background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35); backdrop-filter: blur(6px);
+        border-radius: 16px; padding: .5rem .95rem; min-width: 120px;}}
+.chip .v {{color: #fff !important; font-weight: 700; font-size: 1.25rem; line-height: 1.1;}}
+.chip .l {{color: rgba(255,255,255,.88) !important; font-size: .74rem;}}
+
+/* onglets (sélecteurs compatibles anciennes et nouvelles versions de Streamlit) */
+.stTabs [role="tablist"] {{gap: .35rem; background: rgba(255,255,255,.8); padding: .35rem; border-radius: 999px;
+                           border: 1px solid {LINE}; width: fit-content; max-width: 100%; overflow-x: auto;
+                           box-shadow: 0 4px 14px rgba(219, 39, 119, .06);}}
+.stTabs [role="tab"] {{height: auto; border-radius: 999px; padding: .5rem 1.2rem; background: transparent;
+                       border: none; margin: 0; white-space: nowrap;}}
+.stTabs [role="tab"] p {{font-weight: 500; font-size: .92rem; margin: 0;}}
+.stTabs [role="tab"]:hover {{background: #fdf0f7;}}
+.stTabs [role="tab"][aria-selected="true"] {{background: linear-gradient(120deg, {PINK}, {VIOLET}) !important;
+                                             box-shadow: 0 4px 12px rgba(219, 39, 119, .28);}}
+.stTabs [role="tab"][aria-selected="true"] p {{color: #fff !important;}}
+.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] {{display: none !important;}}
+.stTabs [role="tab"], .stTabs [role="tablist"] {{border-bottom: none !important; box-shadow: none;}}
+.stTabs [role="tab"]:after, .stTabs [role="tab"]:before {{display: none !important;}}
+.stTabs [role="tablist"] > div:not([role="tab"]) {{display: none;}}
+.stTabs [role="tabpanel"] {{padding-top: 1.2rem;}}
+
+/* cartes KPI */
+.kpis {{display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .85rem; margin: .2rem 0 .6rem 0;}}
+.kpi {{background: #fff; border: 1px solid {LINE}; border-radius: 18px; padding: .95rem 1.1rem;
+       box-shadow: 0 6px 18px rgba(219, 39, 119, .07); position: relative; overflow: hidden;}}
+.kpi .l {{font-size: .78rem; color: {MUTED}; font-weight: 500;}}
+.kpi .v {{font-size: 1.75rem; font-weight: 700; color: {INK}; line-height: 1.25;}}
+.kpi .s {{font-size: .78rem; color: {VIOLET}; font-weight: 500; margin-top: .1rem;}}
+.kpis.small {{grid-template-columns: 1fr 1fr; gap: .5rem;}}
+.kpis.small .kpi {{padding: .6rem .75rem; border-radius: 14px;}}
+.kpis.small .v {{font-size: 1.2rem;}}
+
+/* titres de section */
+.section {{display: flex; align-items: center; gap: .55rem; margin: 1.3rem 0 .6rem 0;}}
+.section .bar {{width: 6px; height: 22px; border-radius: 4px; background: linear-gradient({PINK}, {VIOLET});}}
+.section .txt {{font-weight: 600; font-size: 1.08rem; color: {INK};}}
+.section .hint {{font-size: .8rem; color: {MUTED}; margin-left: .3rem;}}
+
+/* cartes de métriques */
+[data-testid="stMetric"] {{background: #fff; border: 1px solid {LINE}; border-radius: 18px; padding: .9rem 1.15rem;
+                          box-shadow: 0 6px 18px rgba(219, 39, 119, .07);}}
+[data-testid="stMetricValue"] {{color: {INK}; font-weight: 700;}}
+[data-testid="stMetricLabel"] p {{color: {MUTED} !important; font-size: .82rem;}}
+
+/* widgets */
+.stButton > button {{background: linear-gradient(120deg, {PINK}, {VIOLET}); color: #fff; border: none;
+                     border-radius: 999px; padding: .5rem 1.5rem; font-weight: 600;
+                     box-shadow: 0 6px 16px rgba(219, 39, 119, .25);}}
+.stButton > button:hover {{filter: brightness(1.06); color: #fff;}}
+.stButton > button p {{color: #fff !important;}}
+span[data-baseweb="tag"] {{background: #fce7f3 !important; border: 1px solid #f9a8d4;}}
+span[data-baseweb="tag"] span {{color: {INK} !important;}}
+div[data-baseweb="select"] > div, .stTextInput input, .stTextArea textarea {{border-radius: 12px !important;}}
+[data-testid="stExpander"] {{background: #fff; border: 1px solid {LINE}; border-radius: 16px;}}
+[data-testid="stDataFrame"] {{border: 1px solid {LINE}; border-radius: 14px; overflow: hidden;}}
+[data-testid="stImage"] img {{border-radius: 16px; border: 1px solid {LINE};}}
+.chart-card {{background: #fff; border: 1px solid {LINE}; border-radius: 18px; padding: .4rem .8rem;}}
+
+/* résultats de recherche */
+.doc-card {{background: #fff; border: 1px solid {LINE}; border-radius: 18px; padding: 1rem 1.2rem .95rem 1.2rem;
+            margin-bottom: .75rem; box-shadow: 0 4px 14px rgba(59, 10, 42, .05); transition: transform .12s;}}
+.doc-card:hover {{transform: translateY(-1px); box-shadow: 0 10px 24px rgba(219, 39, 119, .12);}}
+.doc-card.rel {{border-left: 6px solid {PINK}; background: linear-gradient(90deg, #fff1f8 0%, #fff 60%);}}
+.doc-card .head {{margin-bottom: .45rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem;}}
+.doc-card .name {{font-weight: 600; color: {INK};}}
+.rank {{display: inline-grid; place-items: center; min-width: 2.1rem; height: 1.6rem; border-radius: 999px;
+        background: #ede9fe; color: {VIOLET}; font-weight: 700; font-size: .8rem; margin-right: .6rem;}}
+.badge {{background: {PINK}; color: #fff; border-radius: 999px; padding: .1rem .6rem; font-size: .7rem;
+         font-weight: 600; margin-left: .55rem; vertical-align: middle;}}
+.score {{font-family: ui-monospace, monospace; font-size: .85rem; color: {MUTED}; white-space: nowrap;}}
+.snippet {{font-size: .9rem; line-height: 1.55; color: #5b4152;}}
+.terms {{display: flex; flex-wrap: wrap; gap: .35rem; margin: .3rem 0 .9rem 0;}}
+.term {{background: #f5f3ff; color: {VIOLET}; border: 1px solid #ddd6fe; border-radius: 8px;
+        padding: .1rem .5rem; font-family: ui-monospace, monospace; font-size: .8rem;}}
+.panel {{background: #fff; border: 1px solid {LINE}; border-radius: 18px; padding: 1rem 1.1rem;}}
+.panel .lbl {{font-size: .78rem; color: {MUTED}; font-weight: 500;}}
+.empty {{text-align: center; padding: 2.4rem 1rem; color: {MUTED}; background: rgba(255,255,255,.7);
+         border: 1px dashed #f0b8d3; border-radius: 18px;}}
+.model-head {{display: flex; align-items: center; gap: .6rem; margin-bottom: .3rem;}}
 </style>
 """,
     unsafe_allow_html=True,
 )
+
+
+def section(title: str, hint: str = "") -> None:
+    hint_html = f'<span class="hint">{html.escape(hint)}</span>' if hint else ""
+    st.markdown(f'<div class="section"><span class="bar"></span><span class="txt">{html.escape(title)}</span>'
+                f'{hint_html}</div>', unsafe_allow_html=True)
+
+
+def kpis(items, small: bool = False) -> None:
+    """Cartes de chiffres clés : items = [(libellé, valeur, sous-titre), ...]."""
+    cards = "".join(
+        f'<div class="kpi"><div class="l">{html.escape(l)}</div><div class="v">{html.escape(v)}</div>'
+        + (f'<div class="s">{html.escape(sub)}</div>' if sub else "") + "</div>"
+        for l, v, sub in items
+    )
+    st.markdown(f'<div class="kpis{" small" if small else ""}">{cards}</div>', unsafe_allow_html=True)
+
+
+def fam_pill(name: str) -> str:
+    fam = family(name)
+    return f'<span class="fam-pill" style="background:{FAMILY_COLORS[fam]}">{fam}</span>'
+
+
+def bar_chart(series: pd.Series, title: str):
+    """Barres horizontales triées, colorées par famille de modèle, valeur affichée."""
+    df = series.rename("value").reset_index()
+    df.columns = ["key", "value"]
+    df["Modèle"] = df["key"].map(label)
+    df["Famille"] = df["key"].map(family)
+    order = df.sort_values("value", ascending=False)["Modèle"].tolist()
+    fams = [f for f in FAMILY_COLORS if f in set(df["Famille"])]
+    base = alt.Chart(df).encode(
+        y=alt.Y("Modèle:N", sort=order, title=None, axis=alt.Axis(labelLimit=280, labelOverlap=False)),
+        x=alt.X("value:Q", title=title, scale=alt.Scale(domain=[0, max(1e-9, df["value"].max() * 1.12)])),
+        tooltip=["Modèle", "Famille", alt.Tooltip("value:Q", title=title, format=".4f")],
+    )
+    bars = base.mark_bar(cornerRadiusEnd=6, height=18).encode(
+        color=alt.Color("Famille:N", scale=alt.Scale(domain=fams, range=[FAMILY_COLORS[f] for f in fams]),
+                        legend=alt.Legend(orient="bottom", title=None)))
+    text = base.mark_text(align="left", dx=5, fontSize=11, color=INK).encode(text=alt.Text("value:Q", format=".3f"))
+    chart = (bars + text).properties(height=max(240, 34 * len(df)))
+    return style_chart(chart)
+
+
+def curve_chart(df: pd.DataFrame, x: str, y: str, title_x: str, title_y: str, step: bool = False):
+    """Courbes P–R (une couleur par modèle)."""
+    names = list(dict.fromkeys(df["Modèle"]))
+    line = alt.Chart(df).mark_line(strokeWidth=2.4, interpolate="step-after" if step else "linear").encode(
+        x=alt.X(f"{x}:Q", title=title_x, scale=alt.Scale(domain=[0, 1])),
+        y=alt.Y(f"{y}:Q", title=title_y, scale=alt.Scale(domain=[0, 1.02])),
+        color=alt.Color("Modèle:N", scale=alt.Scale(domain=names, range=PALETTE[: len(names)]),
+                        legend=alt.Legend(orient="bottom", title=None, columns=2, labelLimit=300)),
+        tooltip=["Modèle", alt.Tooltip(f"{x}:Q", title=title_x, format=".2f"),
+                 alt.Tooltip(f"{y}:Q", title=title_y, format=".3f")],
+    )
+    chart = line if step else line + line.mark_circle(size=38)
+    return style_chart(chart.properties(height=380).interactive())
+
+
+def style_chart(chart):
+    return chart.configure_view(strokeWidth=0).configure_axis(
+        gridColor="#f6e4ee", domainColor="#ead0de", labelColor=MUTED, titleColor=INK,
+        labelFont="Poppins", titleFont="Poppins", titleFontWeight=500,
+    ).configure_legend(labelColor=INK, labelFont="Poppins").configure(background="#ffffff", padding=14)
+
+
+def metric_table(df: pd.DataFrame):
+    return (df.style.format("{:.4f}")
+            .highlight_max(axis=0, props="background-color:#fbcfe8; color:#831843; font-weight:600;"))
+
+
+@st.cache_data(show_spinner=False)
+def read_ranking(path: str):
+    """Classement sauvegardé par `main.py evaluate` : qid -> [doc_id, ...] (ordre des rangs)."""
+    p = Path(path)
+    if not p.exists():
+        return None
+    df = pd.read_csv(p, sep="\t", header=None, names=["qid", "doc", "rank", "score"])
+    df = df.sort_values(["qid", "rank"])
+    return {int(q): g["doc"].astype(int).tolist() for q, g in df.groupby("qid")}
 
 
 # --- chargement (mis en cache) -------------------------------------------------
@@ -156,19 +349,50 @@ except Exception as exc:  # documents/ absent, config différente, etc.
     st.info("Dans le terminal, sur Les_modeles, lance d'abord : python main.py all")
     st.stop()
 
+summary = read_csv(paths.summary_file)
+if summary is not None:
+    summary = summary.set_index("model")
+
 # --- en-tête -------------------------------------------------------------------------
+best_chip = ""
+if summary is not None and "AP" in summary:
+    best_chip = (f'<div class="chip"><div class="v">{summary["AP"].max():.3f}</div>'
+                 f'<div class="l">Meilleure MAP · {html.escape(label(summary["AP"].idxmax()))}</div></div>')
 st.markdown(
-    f"""<div class="hero"><h1>Moteur de Recherche d'Information</h1>
-<p>Collection MED · {len(documents)} documents · {len(raw_queries)} requêtes · {len(MODEL_FACTORIES)} modèles</p></div>""",
+    f"""<div class="hero">
+<p class="kicker">M2 SII · USTHB · Recherche d'Information</p>
+<p class="title">Moteur de Recherche d'Information</p>
+<p class="sub">Collection MEDLINE : recherche, comparaison et évaluation des modèles de RI.</p>
+<div class="chips">
+  <div class="chip"><div class="v">{len(documents)}</div><div class="l">documents</div></div>
+  <div class="chip"><div class="v">{len(raw_queries)}</div><div class="l">requêtes MED.QRY</div></div>
+  <div class="chip"><div class="v">{len(MODEL_FACTORIES)}</div><div class="l">modèles</div></div>
+  {best_chip}
+</div></div>""",
     unsafe_allow_html=True,
 )
 
 # --- barre latérale ------------------------------------------------------------------
 with st.sidebar:
-    st.header("Paramètres")
-    model_name = st.selectbox("Modèle", list(MODEL_FACTORIES), format_func=label)
+    st.markdown(
+        """<div class="brand"><div class="logo">RI</div>
+<div><div class="t">IR Platform</div><div class="s">Collection MED</div></div></div>""",
+        unsafe_allow_html=True,
+    )
+    st.markdown('<div class="side-title">Modèle de recherche</div>', unsafe_allow_html=True)
+    model_name = st.selectbox("Modèle", list(MODEL_FACTORIES), format_func=label, label_visibility="collapsed")
+    st.markdown(fam_pill(model_name), unsafe_allow_html=True)
+    st.markdown('<div class="side-title">Affichage</div>', unsafe_allow_html=True)
     top_k = st.slider("Nombre de résultats", 5, 50, 10, step=5)
-    st.caption("Les modèles « + pertinence » utilisent MED.REL : ils ne sont actifs que pour une requête MED.")
+    if summary is not None and model_name in summary.index:
+        st.markdown('<div class="side-title">Performance moyenne</div>', unsafe_allow_html=True)
+        kpis([("MAP", f"{summary.loc[model_name, 'AP']:.3f}", ""),
+              ("nDCG@20", f"{summary.loc[model_name, 'nDCG@20']:.3f}", "")], small=True)
+    st.markdown(
+        '<div class="side-title">À savoir</div><div class="side-note">Les modèles « + pertinence » utilisent '
+        "MED.REL : ils ne sont actifs que pour une requête MED, et leurs scores sont optimistes.</div>",
+        unsafe_allow_html=True,
+    )
 
 tab_search, tab_compare, tab_curves, tab_models, tab_ltr = st.tabs(
     ["Recherche", "Comparaison", "Courbes P–R", "Modèles", "Learning to Rank"]
@@ -187,41 +411,46 @@ with tab_search:
         )
         query_text = str(raw_queries[qid])
         terms = query_terms[qid]
-        st.text_area("Texte de la requête", query_text, height=110, disabled=True)
+        st.text_area("Texte de la requête", query_text, height=90, disabled=True)
     else:
         query_text = st.text_input("Ta requête (en anglais)", placeholder="ex: lung cancer treatment in children")
         terms = preprocessing.preprocess({0: query_text})[0] if query_text.strip() else []
 
     if not terms:
-        st.info("Choisis une requête ou écris-en une pour lancer la recherche.")
+        st.markdown('<div class="empty">Choisis une requête ou écris-en une pour lancer la recherche.</div>',
+                    unsafe_allow_html=True)
     else:
         ranked = get_model(model_name).rank(terms, query_id=qid)
         rel_docs = relevance.get(qid, set()) if qid is not None else set()
 
-        left, right = st.columns([3, 1])
+        left, right = st.columns([3, 1.15], gap="large")
         with right:
-            st.markdown("**Termes après prétraitement**")
-            st.code(" ".join(terms), language=None)
+            chips = "".join(f'<span class="term">{html.escape(t)}</span>' for t in terms)
+            st.markdown(f'<div class="panel"><div class="lbl">Termes après prétraitement</div>'
+                        f'<div class="terms">{chips}</div></div>', unsafe_allow_html=True)
+            st.write("")
             if qid is not None:
                 try:
                     m = evaluation.evaluate_run(
                         {qid: [d for d, _ in ranked]}, relevance, EVAL_CUTOFFS, DCG_CUTOFF
                     )[qid]
-                    st.metric("AP de cette requête", f"{m['AP']:.3f}")
-                    st.metric("P@10", f"{m.get('P@10', 0):.3f}")
-                    st.metric("nDCG@20", f"{m.get('nDCG@20', 0):.3f}")
+                    kpis([("AP de cette requête", f"{m['AP']:.3f}", ""),
+                          ("P@10", f"{m.get('P@10', 0):.3f}", ""),
+                          ("nDCG@20", f"{m.get('nDCG@20', 0):.3f}", "")])
                 except Exception:
                     pass
-                st.caption(f"{len(rel_docs)} documents pertinents dans MED.REL")
+                found = sum(1 for d, _ in ranked[:top_k] if d in rel_docs)
+                st.caption(f"{len(rel_docs)} documents pertinents dans MED.REL · {found} dans le top {top_k}")
         with left:
-            st.markdown(f"**Top {top_k}** avec *{label(model_name)}*")
-            for position, (doc_id, score) in enumerate(ranked[:top_k], start=1):
+            section(f"Top {top_k}", label(model_name))
+            top = ranked[:top_k]
+            for position, (doc_id, score) in enumerate(top, start=1):
                 is_rel = doc_id in rel_docs
                 snippet = html.escape(str(documents.get(doc_id, ""))[:320].replace("\n", " "))
                 badge = '<span class="badge">pertinent</span>' if is_rel else ""
                 st.markdown(
                     f"""<div class="doc-card {'rel' if is_rel else ''}">
-<div class="head"><span><span class="rank">#{position}</span>Document {doc_id}{badge}</span>
+<div class="head"><span><span class="rank">#{position}</span><span class="name">Document {doc_id}</span>{badge}</span>
 <span class="score">score {score:.4f}</span></div>
 <div class="snippet">{snippet}…</div></div>""",
                     unsafe_allow_html=True,
@@ -230,41 +459,61 @@ with tab_search:
 # ==================================================================================
 # Comparaison
 # ==================================================================================
-summary = read_csv(paths.summary_file)
-
 with tab_compare:
     if summary is None:
-        st.info("Les résultats d'évaluation n'existent pas encore.")
+        st.markdown('<div class="empty">Les résultats d\'évaluation n\'existent pas encore.</div>',
+                    unsafe_allow_html=True)
+        st.write("")
         if st.button("Lancer l'évaluation de tous les modèles", type="primary"):
             with st.spinner("Évaluation en cours (quelques minutes, LSI est le plus lent)…"):
                 pipeline.run_evaluation(paths)
             st.rerun()
     else:
-        summary = summary.set_index("model")
         best = lambda col: summary[col].idxmax()
-        c1, c2, c3 = st.columns(3)
-        c1.metric("Meilleure MAP", f"{summary['AP'].max():.4f}", label(best("AP")))
-        c2.metric("Meilleur nDCG@20", f"{summary['nDCG@20'].max():.4f}", label(best("nDCG@20")))
-        c3.metric("Meilleur MRR", f"{summary['RR'].max():.4f}", label(best("RR")))
+        kpis([
+            ("Meilleure MAP", f"{summary['AP'].max():.4f}", label(best("AP"))),
+            ("Meilleur nDCG@20", f"{summary['nDCG@20'].max():.4f}", label(best("nDCG@20"))),
+            ("Meilleur MRR", f"{summary['RR'].max():.4f}", label(best("RR"))),
+            ("Meilleure P@10", f"{summary['P@10'].max():.4f}", label(best("P@10"))),
+        ])
 
-        st.markdown("##### Toutes les métriques (moyenne sur les requêtes)")
+        section("Toutes les métriques", "moyenne sur les requêtes")
         shown = summary.rename(columns=METRIC_NAMES).rename(index=label)
-        st.dataframe(shown.style.format("{:.4f}").highlight_max(axis=0, color="#fbcfe8"),
-                     use_container_width=True)
+        shown.index.name = "Modèle"
+        st.dataframe(metric_table(shown), use_container_width=True)
         st.caption("En rose : le meilleur modèle pour chaque métrique. "
                    "Les modèles « + pertinence » voient MED.REL : leur score est optimiste.")
 
-        st.markdown("##### Comparaison graphique")
+        section("Comparaison graphique")
         metric = st.selectbox("Métrique", list(shown.columns),
                               index=list(shown.columns).index("MAP"))
-        st.bar_chart(shown[metric].sort_values(ascending=False))
+        values = summary.rename(columns=METRIC_NAMES)[metric]
+        st.altair_chart(bar_chart(values, metric), use_container_width=True)
 
         gain = read_csv(paths.gain_file)
         if gain is not None:
-            st.markdown("##### Gain (%) de nDCG@20 par rapport au modèle de référence (requêtes 1 à 10)")
+            section("Gain (%)", "nDCG@20 par rapport au modèle de référence, requêtes 1 à 10")
+            gain_col = [c for c in gain.columns if c.startswith("gain")]
+            if gain_col:
+                g = gain.set_index("model")[gain_col[0]].astype(float)
+                gdf = g.rename("value").reset_index()
+                gdf.columns = ["key", "value"]
+                gdf["Modèle"] = gdf["key"].map(label)
+                gdf["signe"] = gdf["value"].map(lambda v: "gain" if v >= 0 else "perte")
+                order = gdf.sort_values("value", ascending=False)["Modèle"].tolist()
+                gchart = alt.Chart(gdf).mark_bar(cornerRadius=5, height=18).encode(
+                    y=alt.Y("Modèle:N", sort=order, title=None, axis=alt.Axis(labelLimit=280, labelOverlap=False)),
+                    x=alt.X("value:Q", title="Gain (%)"),
+                    color=alt.Color("signe:N", scale=alt.Scale(domain=["gain", "perte"], range=["#10b981", "#ef4444"]),
+                                    legend=None),
+                    tooltip=["Modèle", alt.Tooltip("value:Q", title="Gain (%)", format="+.2f")],
+                ).properties(height=max(240, 34 * len(gdf)))
+                st.altair_chart(style_chart(gchart), use_container_width=True)
             gain["model"] = gain["model"].map(label)
-            st.dataframe(gain, hide_index=True, use_container_width=True)
+            with st.expander("Tableau du gain"):
+                st.dataframe(gain, hide_index=True, use_container_width=True)
 
+        st.write("")
         if st.button("Relancer l'évaluation"):
             with st.spinner("Évaluation en cours…"):
                 pipeline.run_evaluation(paths)
@@ -276,24 +525,56 @@ with tab_compare:
 with tab_curves:
     curve = read_csv(paths.interpolated_curve_file)
     if curve is None:
-        st.info("Lance d'abord l'évaluation dans l'onglet Comparaison.")
+        st.markdown('<div class="empty">Lance d\'abord l\'évaluation dans l\'onglet Comparaison.</div>',
+                    unsafe_allow_html=True)
     else:
-        st.markdown("##### Courbe Précision–Rappel interpolée (11 niveaux, moyenne sur les requêtes)")
-        chosen = st.multiselect("Modèles à afficher", list(curve.columns[1:]),
-                                default=list(curve.columns[1:])[:4], format_func=label)
+        models_avail = list(curve.columns[1:])
+        section("Courbe Précision–Rappel interpolée", "11 niveaux de rappel, moyenne sur toutes les requêtes")
+        chosen = st.multiselect("Modèles à afficher", models_avail,
+                                default=models_avail[:4], format_func=label)
         if chosen:
-            data = curve.set_index("recall")[chosen].rename(columns=label)
-            st.line_chart(data)
-            st.caption("Axe horizontal : rappel · axe vertical : précision interpolée.")
+            data = curve.melt(id_vars="recall", value_vars=chosen, var_name="key", value_name="precision")
+            data["Modèle"] = data["key"].map(label)
+            st.altair_chart(curve_chart(data, "recall", "precision", "Rappel", "Précision interpolée"),
+                            use_container_width=True)
 
-        st.markdown("##### Courbe d'une requête précise")
-        image_path = Path(paths.evaluation_dir) / "pr_curve_query_1.png"
-        if image_path.exists():
-            st.image(str(image_path), caption="Requête 1 (générée par python main.py evaluate --pr-query 1)")
+        section("Courbes d'une requête précise", "calculées à partir des classements de main.py evaluate")
+        cq1, cq2 = st.columns([1, 2])
+        with cq1:
+            judged = [q for q in raw_queries if relevance.get(q)]
+            pr_qid = st.selectbox("Requête", judged, format_func=lambda q: f"Q{q} – {str(raw_queries[q])[:45]}",
+                                  key="pr_qid")
+        with cq2:
+            pr_models = st.multiselect("Modèles", models_avail, default=chosen or models_avail[:4],
+                                       format_func=label, key="pr_models")
+        raw_rows, interp_rows = [], []
+        for name in pr_models:
+            ranking = read_ranking(str(paths.ranking_file(name)))
+            if not ranking or pr_qid not in ranking:
+                continue
+            rel = relevance[pr_qid]
+            for r, p in evaluation.precision_recall_points(ranking[pr_qid], rel):
+                raw_rows.append({"Modèle": label(name), "recall": r, "precision": p})
+            for r, p in zip(evaluation.RECALL_LEVELS, evaluation.interpolated_precision(ranking[pr_qid], rel)):
+                interp_rows.append({"Modèle": label(name), "recall": r, "precision": p})
+        if raw_rows:
+            g1, g2 = st.columns(2, gap="medium")
+            with g1:
+                st.markdown(f"**Précision–Rappel · Q{pr_qid}**")
+                st.altair_chart(curve_chart(pd.DataFrame(raw_rows), "recall", "precision",
+                                            "Rappel", "Précision", step=True), use_container_width=True)
+            with g2:
+                st.markdown(f"**Précision–Rappel interpolée · Q{pr_qid}**")
+                st.altair_chart(curve_chart(pd.DataFrame(interp_rows), "recall", "precision",
+                                            "Rappel", "Précision interpolée"), use_container_width=True)
         else:
-            st.caption("Aucune image trouvée dans output/evaluation.")
+            image_path = Path(paths.evaluation_dir) / "pr_curve_query_1.png"
+            if image_path.exists():
+                st.image(str(image_path), caption="Requête 1 (générée par python main.py evaluate --pr-query 1)")
+            else:
+                st.caption("Aucun classement trouvé dans output/evaluation : lance python main.py evaluate.")
 
-        st.markdown("##### Résultats par requête")
+        section("Résultats par requête")
         model_for_table = st.selectbox("Modèle", list(MODEL_FACTORIES), format_func=label, key="pq")
         per_query = read_csv(paths.per_query_file(model_for_table))
         if per_query is not None:
@@ -305,14 +586,15 @@ with tab_curves:
 with tab_ltr:
     ltr_dir = paths.output_dir / "ltr"
     ltr_summary = read_csv(ltr_dir / "summary_ltr.csv")
-    st.markdown("##### Résultats Learning to Rank")
+    section("Résultats Learning to Rank", "validation croisée séparant les requêtes")
     st.caption(
         "Pointwise (régression logistique), Pairwise (RankSVM) et Listwise (LambdaMART), "
         "évalués par validation croisée séparant les requêtes."
     )
 
     if ltr_summary is None:
-        st.info("Les résultats LTR n'existent pas encore.")
+        st.markdown('<div class="empty">Les résultats LTR n\'existent pas encore.</div>', unsafe_allow_html=True)
+        st.write("")
         if st.button("Lancer l'évaluation Learning to Rank", type="primary"):
             with st.spinner("Entraînement et validation croisée des modèles LTR…"):
                 from ir_search.ranking_models.experiment import run_ltr
@@ -323,20 +605,22 @@ with tab_ltr:
         # The LTR summary also contains its baseline feature models. Keep only
         # the three learned rankers here to avoid duplicate baseline rows.
         learned = ltr_summary[ltr_summary["model"].str.startswith("ltr_")]
+        if len(learned):
+            kpis([(label(row["model"]), f"MAP {row['AP']:.4f}", f"nDCG@20 {row['nDCG@20']:.4f}")
+                  for _, row in learned.iterrows()])
         base_summary = read_csv(paths.summary_file)
         if base_summary is not None:
             comparison = pd.concat([base_summary, learned], ignore_index=True)
-            shown = comparison.set_index("model").rename(columns=METRIC_NAMES).rename(index=label)
-            st.markdown("##### Comparaison avec les modèles de recherche")
-            st.dataframe(
-                shown.style.format("{:.4f}").highlight_max(axis=0, color="#fbcfe8"),
-                use_container_width=True,
-            )
+            raw = comparison.set_index("model").rename(columns=METRIC_NAMES)
+            shown = raw.rename(index=label)
+            shown.index.name = "Modèle"
+            section("Comparaison avec les modèles de recherche")
+            st.dataframe(metric_table(shown), use_container_width=True)
             metric = st.selectbox(
                 "Métrique à comparer", list(shown.columns),
                 index=list(shown.columns).index("MAP"), key="ltr_metric",
             )
-            st.bar_chart(shown[metric].sort_values(ascending=False))
+            st.altair_chart(bar_chart(raw[metric], metric), use_container_width=True)
         else:
             st.dataframe(
                 learned.set_index("model").rename(columns=METRIC_NAMES).rename(index=label)
@@ -346,10 +630,10 @@ with tab_ltr:
 
         ltr_curve = ltr_dir / "pr_curve_ltr.png"
         if ltr_curve.exists():
-            st.markdown("##### Courbe Précision–Rappel interpolée")
+            section("Courbe Précision–Rappel interpolée")
             st.image(str(ltr_curve), caption="Modèles de référence et modèles Learning to Rank")
 
-        st.markdown("##### Métriques par requête")
+        section("Métriques par requête")
         ltr_model = st.selectbox(
             "Modèle Learning to Rank", list(learned["model"]),
             format_func=label, key="ltr_per_query_model",
@@ -362,9 +646,10 @@ with tab_ltr:
 # Modèles
 # ==================================================================================
 with tab_models:
-    st.markdown("Chaque modèle de la plateforme, avec sa formule.")
+    section("Les modèles de la plateforme", "formule et performance de chacun")
     for name in MODEL_FACTORIES:
-        with st.expander(label(name), expanded=(name == model_name)):
+        with st.expander(f"{label(name)}  ·  {family(name)}", expanded=(name == model_name)):
+            st.markdown(f'<div class="model-head">{fam_pill(name)}</div>', unsafe_allow_html=True)
             if name in FORMULAS:
                 latex, note = FORMULAS[name]
                 st.latex(latex)
@@ -372,4 +657,6 @@ with tab_models:
             else:
                 st.write("Pas de description pour ce modèle.")
             if summary is not None and name in summary.index:
-                st.caption(f"MAP = {summary.loc[name, 'AP']:.4f} · nDCG@20 = {summary.loc[name, 'nDCG@20']:.4f}")
+                kpis([("MAP", f"{summary.loc[name, 'AP']:.4f}", ""),
+                      ("nDCG@20", f"{summary.loc[name, 'nDCG@20']:.4f}", ""),
+                      ("MRR", f"{summary.loc[name, 'RR']:.4f}", "")])
